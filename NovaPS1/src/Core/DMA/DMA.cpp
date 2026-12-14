@@ -1,5 +1,10 @@
 #include "DMA.hpp"
-#include "../Memory/Bus.hpp"
+#include "../Bus/Bus.hpp"
+#include "../CPU/Interrupts/Interrupts.hpp"
+#include "../MDEC/MDEC.hpp"
+#include "../SPU/SPU.hpp"
+#include <bitset>
+#include <iostream>
 
 namespace nova::ps1 {
 
@@ -16,13 +21,17 @@ void DMA::Reset() {
     for (auto& ch : _channels) {
         ch.Reset();
     }
+    _triggeredMask = 0;
     _controlRegister = 0;
     _interruptRegister = 0;
     _blockSize = 0;
     _blockCount = 0;
 }
 
-uint32_t DMA::ReadRegister(uint32_t address) {
+uint32_t DMA::ReadRegister(uint32_t address, unsigned size) {
+    unsigned shift = (address & 3u) * 8;
+    address &= ~3u;
+    uint32_t result = 0;
     if (address >= 0x1F801080 && address <= 0x1F8010EF) {
         uint32_t channel = (address - 0x1F801080) / 0x10;
         uint32_t reg = ((address - 0x1F801080) % 0x10) / 4;
@@ -30,21 +39,24 @@ uint32_t DMA::ReadRegister(uint32_t address) {
         if (channel >= CHANNEL_COUNT) return 0;
 
         switch (reg) {
-            case 0: return _channels[channel].baseAddress;
-            case 1: return _channels[channel].blockControl;
-            case 2: return _channels[channel].channelControl;
-            default: return 0;
+            case 0: result = _channels[channel].baseAddress; break;
+            case 1: result = _channels[channel].blockControl; break;
+            case 2: result = _channels[channel].channelControl; break;
+        }
+    } else {
+        switch (address) {
+            case 0x1F8010F0: result = _controlRegister; break;
+            case 0x1F8010F4: result = _interruptRegister; break;
         }
     }
-
-    switch (address) {
-        case 0x1F8010F0: return _controlRegister;
-        case 0x1F8010F4: return _interruptRegister;
-        default: return 0;
-    }
+    return (result >> shift) & (size == 1 ? 0xFFu : size == 2 ? 0xFFFFu : 0xFFFFFFFFu);
 }
 
-void DMA::WriteRegister(uint32_t address, uint32_t value) {
+void DMA::WriteRegister(uint32_t address, uint32_t value, unsigned size) {
+    unsigned shift = (address & 3u) * 8;
+    uint32_t mask = (size == 1 ? 0xFFu : size == 2 ? 0xFFFFu : 0xFFFFFFFFu) << shift;
+    value = (value << shift) & mask;
+    address &= ~3u;
     if (address >= 0x1F801080 && address <= 0x1F8010EF) {
         uint32_t channel = (address - 0x1F801080) / 0x10;
         uint32_t reg = ((address - 0x1F801080) % 0x10) / 4;
@@ -53,21 +65,21 @@ void DMA::WriteRegister(uint32_t address, uint32_t value) {
 
         switch (reg) {
             case 0:
-                _channels[channel].baseAddress = value & 0x00FFFFFF;
+                _channels[channel].baseAddress =
+                    ((_channels[channel].baseAddress & ~mask) | value) & 0x00FFFFFF;
                 break;
             case 1:
-                _channels[channel].blockControl = value;
-                _blockSize = value & 0xFFFF;
-                _blockCount = (value >> 16) & 0xFFFF;
-                if (_blockSize == 0) _blockSize = 0x10000;
-                if (_blockCount == 0) _blockCount = 0x10000;
+                _channels[channel].blockControl = (_channels[channel].blockControl & ~mask) | value;
                 break;
             case 2:
-                _channels[channel].channelControl = value;
+                _channels[channel].channelControl = (_channels[channel].channelControl & ~mask) | value;
+                value = _channels[channel].channelControl;
                 _channels[channel].enabled = (value & 0x01000000) != 0;
-                if (_channels[channel].enabled) {
-                    _channels[channel].triggered = true;
-                }
+                if (_channels[channel].enabled &&
+                    (((value >> 9) & 3) != 0 || (value & 0x10000000) != 0))
+                    _triggeredMask |= 1u << channel;
+                else
+                    _triggeredMask &= ~(1u << channel);
                 break;
             default:
                 break;
@@ -77,14 +89,15 @@ void DMA::WriteRegister(uint32_t address, uint32_t value) {
 
     switch (address) {
         case 0x1F8010F0:
-            _controlRegister = value;
+            _controlRegister = (_controlRegister & ~mask) | value;
             break;
-        case 0x1F8010F4:
+        case 0x1F8010F4: {
+            uint32_t writable = mask & 0x00FFFFFFu;
+            _interruptRegister = (_interruptRegister & ~writable) | (value & writable);
             _interruptRegister &= ~(value & 0x7F000000);
+            UpdateInterrupt();
             break;
-        case 0x1F8010F6:
-            _interruptRegister &= ~(value & 0x7F000000);
-            break;
+        }
         default:
             break;
     }
@@ -94,9 +107,22 @@ void DMA::TransferChannel(uint32_t channel) {
     if (channel >= CHANNEL_COUNT) return;
 
     ChannelState& ch = _channels[channel];
-    if (!ch.triggered) return;
+    if (!(_triggeredMask & (1u << channel))) return;
+
+    if (channel == SPU && !_spu) {
+        std::cerr << "[DMA] Cannot transfer SPU data without an SPU" << std::endl;
+        _triggeredMask &= ~(1u << channel);
+        return;
+    }
 
     uint32_t syncMode = (ch.channelControl >> 9) & 0x3;
+    if (channel == MDEC_OUT && _mdec) {
+        uint32_t size = ch.blockControl & 0xFFFF;
+        uint32_t count = syncMode == 0 ? 1 : ch.blockControl >> 16;
+        if (!size) size = 0x10000;
+        if (!count) count = 0x10000;
+        if (!_mdec->CanReadWords(static_cast<uint64_t>(size) * count)) return;
+    }
 
     switch (syncMode) {
         case 0:
@@ -106,14 +132,21 @@ void DMA::TransferChannel(uint32_t channel) {
             TransferBlock(channel);
             break;
         case 2:
-            TransferLinkedList(channel);
+            if (!TransferLinkedList(channel)) {
+                _triggeredMask &= ~(1u << channel);
+                return;
+            }
             break;
         default:
             break;
     }
 
-    ch.triggered = false;
+    _triggeredMask &= ~(1u << channel);
     ch.enabled = false;
+    ch.channelControl &= ~0x11000000u;
+    if ((_interruptRegister & 0x00800000u) &&
+        (_interruptRegister & (1u << (16 + channel))))
+        _interruptRegister |= 1u << (24 + channel);
     UpdateInterrupt();
 }
 
@@ -122,39 +155,56 @@ void DMA::TransferBlock(uint32_t channel) {
 
     ChannelState& ch = _channels[channel];
 
-    uint32_t direction = (ch.channelControl >> 1) & 0x1;
-    uint32_t step = (ch.channelControl & 0x1) ? 0xFFFFFFFC : 0x4;
+    bool fromRam = (ch.channelControl & 1) != 0;
+    uint32_t step = (ch.channelControl & 2) ? 0xFFFFFFFCu : 4;
+    uint32_t blockSize = ch.blockControl & 0xFFFF;
+    if (blockSize == 0) blockSize = 0x10000;
+    uint32_t blockCount = (ch.channelControl & 0x600) == 0 ? 1 : ch.blockControl >> 16;
+    if (blockCount == 0) blockCount = 0x10000;
+    uint64_t wordCount = static_cast<uint64_t>(blockSize) * blockCount;
+    uint32_t address = ch.baseAddress & 0x1FFFFC;
 
-    uint32_t wordCount = _blockSize * _blockCount;
-
-    uint32_t address = ch.baseAddress;
-
-    for (uint32_t i = 0; i < wordCount; i++) {
-        uint32_t value = _bus->Read32(address);
-
-        if (channel == GPU) {
-            uint32_t gpuAddress = 0x1F801810;
-            _bus->Write32(gpuAddress, value);
-        } else if (channel == SPU) {
-            uint32_t spuAddress = 0x1F801DA8;
-            _bus->Write32(spuAddress, value);
+    for (uint64_t i = 0; i < wordCount; ++i) {
+        if (channel == OTC && !fromRam) {
+            uint32_t next = i + 1 == wordCount ? 0x00FFFFFF : (address - 4) & 0x1FFFFF;
+            _bus->Write32(address, next);
+        } else if (channel == GPU) {
+            if (fromRam) _bus->Write32(0x1F801810, _bus->Read32(address));
+            else _bus->Write32(address, _bus->Read32(0x1F801810));
+        } else if (channel == SPU && _spu) {
+            if (fromRam) _spu->WriteDMA(_bus->Read32(address));
+            else _bus->Write32(address, _spu->ReadDMA());
+        } else if (channel == CDROM && !fromRam) {
+            uint32_t value = 0;
+            for (unsigned byte = 0; byte < 4; ++byte)
+                value |= static_cast<uint32_t>(_bus->Read8(0x1F801802)) << (byte * 8);
+            _bus->Write32(address, value);
+        } else if (channel == MDEC_IN && fromRam) {
+            _bus->Write32(0x1F801820, _bus->Read32(address));
+        } else if (channel == MDEC_OUT && !fromRam) {
+            _bus->Write32(address, _bus->Read32(0x1F801820));
         }
-
-        if (direction == 0) {
-            address = (address + step) & 0x00FFFFFF;
-        } else {
-            address = (address - step) & 0x00FFFFFF;
-        }
+        address = (address + step) & 0x1FFFFC;
     }
+    ch.baseAddress = address;
 }
 
-void DMA::TransferLinkedList(uint32_t channel) {
-    if (!_bus) return;
+bool DMA::TransferLinkedList(uint32_t channel) {
+    if (!_bus) {
+        std::cerr << "[DMA] Cannot transfer linked list without a bus" << std::endl;
+        return false;
+    }
 
     ChannelState& ch = _channels[channel];
     uint32_t address = ch.baseAddress & 0x1FFFFC;
+    std::bitset<0x200000 / 4> visited;
 
     while (true) {
+        if (visited.test(address / 4)) {
+            std::cerr << "[DMA] Cyclic linked list at 0x" << std::hex << address << std::dec << std::endl;
+            return false;
+        }
+        visited.set(address / 4);
         uint32_t header = _bus->Read32(address);
 
         uint32_t wordCount = header >> 24;
@@ -179,15 +229,22 @@ void DMA::TransferLinkedList(uint32_t channel) {
 
         address = nextAddress & 0x1FFFFC;
     }
+    return true;
 }
 
 void DMA::UpdateInterrupt() {
-    _interruptRegister |= 0x80000000;
+    bool wasSet = (_interruptRegister & 0x80000000u) != 0;
+    bool active = (_interruptRegister & 0x00008000u) ||
+        ((_interruptRegister & 0x00800000u) && (_interruptRegister & 0x7F000000u));
+    if (active) _interruptRegister |= 0x80000000u;
+    else _interruptRegister &= ~0x80000000u;
+    if (active && !wasSet && _interrupts) _interrupts->Request(Interrupts::IRQ_DMA);
 }
 
 void DMA::Step() {
+    if (!_triggeredMask) return;
     for (uint32_t i = 0; i < CHANNEL_COUNT; i++) {
-        if (_channels[i].triggered) {
+        if (_triggeredMask & (1u << i)) {
             TransferChannel(i);
         }
     }

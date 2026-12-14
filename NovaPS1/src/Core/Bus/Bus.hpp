@@ -1,6 +1,8 @@
 #pragma once
+#include "IBusDevice.hpp"
 #include <cstdint>
 #include <array>
+#include <vector>
 
 namespace nova::ps1 {
 
@@ -35,6 +37,8 @@ private:
 
     bool _biosLoaded;
     bool _isolateCache;
+    bool _fastRam;
+    bool _fastBios;
 
     struct MappedDevice {
         uint32_t base;
@@ -46,6 +50,7 @@ private:
     std::vector<MappedDevice> _devices;
 
     IBusDevice* FindDevice(uint32_t address, uint32_t& offset);
+    void RegisterDevice(uint32_t base, uint32_t size, IBusDevice* device, bool isMmio);
 
     bool IsRam(uint32_t addr) const;
     bool IsScratchpad(uint32_t addr) const;

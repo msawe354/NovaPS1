@@ -17,7 +17,7 @@ void ExecuteGP1(GPU& gpu, uint32_t value) {
             gpu.AcknowledgeIRQ();
             break;
         case 0x03:
-            gpu.SetDisplayEnable((value & 1) != 0);
+            gpu.SetDisplayEnable((value & 1) == 0);
             break;
         case 0x04:
             gpu.SetDMADirection(value & 0x3);

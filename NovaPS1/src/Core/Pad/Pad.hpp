@@ -49,40 +49,39 @@ public:
 private:
     struct PadState {
         uint16_t buttons;
-        uint8_t status;
         bool connected;
-        bool irqEnabled;
-        uint16_t transferData;
-        uint8_t transferBit;
-        bool transferActive;
 
         PadState()
-            : buttons(0xFFFF), status(0x5A), connected(true),
-              irqEnabled(false), transferData(0),
-              transferBit(0), transferActive(false) {}
+            : buttons(0xFFFF), connected(true) {}
 
         void Reset() {
             buttons = 0xFFFF;
-            status = 0x5A;
             connected = true;
-            irqEnabled = false;
-            transferData = 0;
-            transferBit = 0;
-            transferActive = false;
         }
     };
 
     std::array<PadState, PORT_COUNT> _ports;
 
     uint32_t _controlRegister;
+    uint32_t _modeRegister;
     uint32_t _baudRegister;
     Interrupts* _interrupts;
-
+    std::array<uint8_t, 8> _receiveFifo;
+    uint32_t _receiveHead;
+    uint32_t _receiveCount;
+    uint8_t _responseByte;
+    bool _responseAck;
+    bool _irq;
+    bool _ackActive;
     uint32_t _transferCounter;
+    uint32_t _ackDelay;
+    uint32_t _ackDuration;
 
-    void TransferBit(uint32_t port);
-    void TriggerIRQ();
-    void UpdateAck();
+    enum class ProtocolState { Address, Command, IdHigh, ButtonsLow, ButtonsHigh, Inactive };
+    ProtocolState _protocolState;
+    void ResetSerial();
+    void StartTransfer(uint8_t value);
+    void FinishTransfer();
 };
 
 }

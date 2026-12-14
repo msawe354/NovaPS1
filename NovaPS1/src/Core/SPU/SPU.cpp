@@ -12,6 +12,7 @@ SPU::SPU()
       _statusRegister(0),
       _transferAddress(0),
       _transferControl(0),
+      _transferCursor(0),
       _bufferWritePos(0),
       _bufferReadPos(0),
       _sampleCount(0),
@@ -33,6 +34,7 @@ void SPU::Reset() {
     _statusRegister = 0;
     _transferAddress = 0;
     _transferControl = 0;
+    _transferCursor = 0;
 
     _bufferLeft.fill(0);
     _bufferRight.fill(0);
@@ -110,8 +112,12 @@ void SPU::WriteRegister(uint32_t address, uint16_t value) {
             break;
         case 0x1F801DA6:
             _transferAddress = value;
+            _transferCursor = static_cast<uint32_t>(value) * 8;
             break;
         case 0x1F801DA8:
+            _ram[_transferCursor] = static_cast<uint8_t>(value);
+            _ram[(_transferCursor + 1) % RAM_SIZE] = static_cast<uint8_t>(value >> 8);
+            _transferCursor = (_transferCursor + 2) % RAM_SIZE;
             break;
         case 0x1F801DAC:
             _transferControl = value;
@@ -119,6 +125,20 @@ void SPU::WriteRegister(uint32_t address, uint16_t value) {
         default:
             break;
     }
+}
+
+void SPU::WriteDMA(uint32_t value) {
+    WriteRegister(0x1F801DA8, static_cast<uint16_t>(value));
+    WriteRegister(0x1F801DA8, static_cast<uint16_t>(value >> 16));
+}
+
+uint32_t SPU::ReadDMA() {
+    uint32_t value = 0;
+    for (unsigned byte = 0; byte < 4; ++byte) {
+        value |= static_cast<uint32_t>(_ram[_transferCursor]) << (byte * 8);
+        _transferCursor = (_transferCursor + 1) % RAM_SIZE;
+    }
+    return value;
 }
 
 uint16_t SPU::ReadVoiceRegister(uint32_t voice, uint32_t reg) {

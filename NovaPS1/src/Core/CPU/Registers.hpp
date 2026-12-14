@@ -13,6 +13,8 @@ public:
 
     uint32_t GetGPR(uint32_t index) const;
     void SetGPR(uint32_t index, uint32_t value);
+    void ClearWrittenGPRs() { _writtenGPRs = 0; }
+    bool WasGPRWritten(uint32_t index) const { return (_writtenGPRs & (1u << (index & 31))) != 0; }
 
     uint32_t GetHI() const { return _hi; }
     void SetHI(uint32_t value) { _hi = value; }
@@ -46,6 +48,7 @@ public:
 
 private:
     std::array<uint32_t, 32> _gpr;
+    uint32_t _writtenGPRs = 0;
     std::array<uint32_t, 32> _cop0;
     std::array<uint32_t, 32> _cop1;
     std::array<uint32_t, 32> _cop2;

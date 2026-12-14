@@ -11,11 +11,11 @@ static inline int16_t Simm16(uint32_t opcode) { return static_cast<int16_t>(opco
 
 void ADD(MIPS& cpu, uint32_t opcode) {
     Registers& regs = cpu.GetRegisters();
-    int32_t a = static_cast<int32_t>(regs.GetGPR(Rs(opcode)));
-    int32_t b = static_cast<int32_t>(regs.GetGPR(Rt(opcode)));
-    int32_t result = a + b;
+    uint32_t a = regs.GetGPR(Rs(opcode));
+    uint32_t b = regs.GetGPR(Rt(opcode));
+    uint32_t result = a + b;
 
-    if (((a ^ result) & (b ^ result)) < 0) {
+    if ((a ^ result) & (b ^ result) & 0x80000000u) {
         cpu.HandleException(12);
         return;
     }
@@ -30,11 +30,11 @@ void ADDU(MIPS& cpu, uint32_t opcode) {
 
 void ADDI(MIPS& cpu, uint32_t opcode) {
     Registers& regs = cpu.GetRegisters();
-    int32_t a = static_cast<int32_t>(regs.GetGPR(Rs(opcode)));
-    int32_t imm = Simm16(opcode);
-    int32_t result = a + imm;
+    uint32_t a = regs.GetGPR(Rs(opcode));
+    uint32_t imm = static_cast<uint32_t>(static_cast<int32_t>(Simm16(opcode)));
+    uint32_t result = a + imm;
 
-    if (((a ^ result) & (imm ^ result)) < 0) {
+    if ((a ^ result) & (imm ^ result) & 0x80000000u) {
         cpu.HandleException(12);
         return;
     }
@@ -49,11 +49,11 @@ void ADDIU(MIPS& cpu, uint32_t opcode) {
 
 void SUB(MIPS& cpu, uint32_t opcode) {
     Registers& regs = cpu.GetRegisters();
-    int32_t a = static_cast<int32_t>(regs.GetGPR(Rs(opcode)));
-    int32_t b = static_cast<int32_t>(regs.GetGPR(Rt(opcode)));
-    int32_t result = a - b;
+    uint32_t a = regs.GetGPR(Rs(opcode));
+    uint32_t b = regs.GetGPR(Rt(opcode));
+    uint32_t result = a - b;
 
-    if (((a ^ b) & (a ^ result)) < 0) {
+    if ((a ^ b) & (a ^ result) & 0x80000000u) {
         cpu.HandleException(12);
         return;
     }

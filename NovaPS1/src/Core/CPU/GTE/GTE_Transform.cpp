@@ -1,116 +1,97 @@
 #include "GTE_Transform.hpp"
 #include "GTE.hpp"
+#include <algorithm>
+#include <cstdint>
+#include <limits>
 
 namespace nova::ps1::gte {
 
-static constexpr int32_t UNR = 0x7FFFFFFF;
-
-static inline int64_t FixMul(int32_t a, int32_t b) {
-    return static_cast<int64_t>(a) * static_cast<int64_t>(b);
+namespace {
+int64_t Clamp(int64_t value, int64_t low, int64_t high, uint32_t bit, uint32_t& flags) {
+    if (value < low) {
+        flags |= 1u << bit;
+        return low;
+    }
+    if (value > high) {
+        flags |= 1u << bit;
+        return high;
+    }
+    return value;
 }
 
-static inline int32_t FixDiv(int64_t a, int64_t b) {
-    if (b == 0) return UNR;
-    return static_cast<int32_t>((a << 16) / b);
+uint32_t TransformVertex(GTE& gte, unsigned vertex, uint32_t opcode, uint32_t& flags) {
+    int32_t matrix[9];
+    for (unsigned i = 0; i < 9; ++i) {
+        uint32_t value = gte.ReadControl(i / 2);
+        matrix[i] = static_cast<int16_t>(value >> ((i % 2) * 16));
+    }
+    uint32_t xy = gte.ReadData(vertex * 2);
+    int32_t vector[3] = {static_cast<int16_t>(xy), static_cast<int16_t>(xy >> 16),
+                         static_cast<int16_t>(gte.ReadData(vertex * 2 + 1))};
+    int32_t ir[3];
+    int64_t rawZ = 0;
+    for (unsigned row = 0; row < 3; ++row) {
+        int64_t raw = static_cast<int64_t>(static_cast<int32_t>(gte.ReadControl(5 + row))) * 4096;
+        for (unsigned col = 0; col < 3; ++col)
+            raw += static_cast<int64_t>(matrix[row * 3 + col]) * vector[col];
+        if (raw > ((int64_t{1} << 43) - 1)) flags |= 1u << (30 - row);
+        if (raw < -(int64_t{1} << 43)) flags |= 1u << (27 - row);
+        uint64_t wrapped = static_cast<uint64_t>(raw) & ((uint64_t{1} << 44) - 1);
+        raw = (wrapped & (uint64_t{1} << 43)) ?
+            static_cast<int64_t>(wrapped) - (int64_t{1} << 44) : static_cast<int64_t>(wrapped);
+        if (row == 2) rawZ = raw;
+        int64_t mac = raw >> ((opcode & (1u << 19)) ? 12 : 0);
+        gte.WriteData(25 + row, static_cast<uint32_t>(mac));
+        ir[row] = static_cast<int32_t>(Clamp(mac, (opcode & (1u << 10)) ? 0 : -32768,
+                                              32767, 24 - row, flags));
+        gte.WriteData(9 + row, static_cast<uint32_t>(ir[row]));
+    }
+
+    uint32_t z = static_cast<uint32_t>(Clamp(rawZ >> 12, 0, 65535, 18, flags));
+    gte.WriteData(16, gte.ReadData(17));
+    gte.WriteData(17, gte.ReadData(18));
+    gte.WriteData(18, gte.ReadData(19));
+    gte.WriteData(19, z);
+    uint32_t h = gte.ReadControl(26) & 0xFFFF;
+    uint32_t factor;
+    if (z == 0 || h >= z * 2) {
+        factor = 0x1FFFF;
+        flags |= 1u << 17;
+    } else {
+        factor = std::min<uint32_t>(0x1FFFF, ((h << 16) + z / 2) / z);
+    }
+
+    int64_t x = static_cast<int32_t>(gte.ReadControl(24)) + static_cast<int64_t>(factor) * ir[0];
+    int64_t y = static_cast<int32_t>(gte.ReadControl(25)) + static_cast<int64_t>(factor) * ir[1];
+    int32_t sx = static_cast<int32_t>(Clamp(x >> 16, -1024, 1023, 14, flags));
+    int32_t sy = static_cast<int32_t>(Clamp(y >> 16, -1024, 1023, 13, flags));
+    uint32_t packed = static_cast<uint16_t>(sx) | (static_cast<uint32_t>(static_cast<uint16_t>(sy)) << 16);
+    gte.WriteData(15, packed);
+    return factor;
 }
 
-static void TransformVertex(GTE& gte, int vIndex) {
-    uint32_t control = gte.ReadControl(0);
-    int32_t r11 = static_cast<int16_t>(control & 0xFFFF);
-    int32_t r12 = static_cast<int16_t>((control >> 16) & 0xFFFF);
-    int32_t r13 = static_cast<int16_t>(gte.ReadControl(1) & 0xFFFF);
-    int32_t r21 = static_cast<int16_t>((gte.ReadControl(1) >> 16) & 0xFFFF);
-    int32_t r22 = static_cast<int16_t>(gte.ReadControl(2) & 0xFFFF);
-    int32_t r23 = static_cast<int16_t>((gte.ReadControl(2) >> 16) & 0xFFFF);
-    int32_t r31 = static_cast<int16_t>(gte.ReadControl(3) & 0xFFFF);
-    int32_t r32 = static_cast<int16_t>((gte.ReadControl(3) >> 16) & 0xFFFF);
-    int32_t r33 = static_cast<int16_t>(gte.ReadControl(4) & 0xFFFF);
-
-    int32_t trX = static_cast<int32_t>(gte.ReadControl(5));
-    int32_t trY = static_cast<int32_t>(gte.ReadControl(6));
-    int32_t trZ = static_cast<int32_t>(gte.ReadControl(7));
-
-    uint32_t vxy = gte.ReadData(0 + vIndex);
-    uint32_t vz = gte.ReadData(4 + vIndex);
-
-    int16_t vx = static_cast<int16_t>(vxy & 0xFFFF);
-    int16_t vy = static_cast<int16_t>((vxy >> 16) & 0xFFFF);
-    int16_t vz16 = static_cast<int16_t>(vz & 0xFFFF);
-
-    int64_t mac1 = FixMul(r11, vx) + FixMul(r12, vy) + FixMul(r13, vz16) + (static_cast<int64_t>(trX) << 12);
-    int64_t mac2 = FixMul(r21, vx) + FixMul(r22, vy) + FixMul(r23, vz16) + (static_cast<int64_t>(trY) << 12);
-    int64_t mac3 = FixMul(r31, vx) + FixMul(r32, vy) + FixMul(r33, vz16) + (static_cast<int64_t>(trZ) << 12);
-
-    gte.WriteData(25, static_cast<uint32_t>(mac1));
-    gte.WriteData(26, static_cast<uint32_t>(mac2));
-    gte.WriteData(27, static_cast<uint32_t>(mac3));
-
-    int32_t ir1 = static_cast<int32_t>(mac1 >> 12);
-    int32_t ir2 = static_cast<int32_t>(mac2 >> 12);
-    int32_t ir3 = static_cast<int32_t>(mac3 >> 12);
-
-    if (ir1 > 0x7FFF) { ir1 = 0x7FFF; }
-    if (ir1 < -0x8000) { ir1 = -0x8000; }
-    if (ir2 > 0x7FFF) { ir2 = 0x7FFF; }
-    if (ir2 < -0x8000) { ir2 = -0x8000; }
-    if (ir3 > 0x7FFF) { ir3 = 0x7FFF; }
-    if (ir3 < -0x8000) { ir3 = -0x8000; }
-
-    gte.WriteData(9, static_cast<uint32_t>(static_cast<uint16_t>(ir1)));
-    gte.WriteData(10, static_cast<uint32_t>(static_cast<uint16_t>(ir2)));
-    gte.WriteData(11, static_cast<uint32_t>(static_cast<uint16_t>(ir3)));
-
-    int32_t h = static_cast<int32_t>(gte.ReadControl(26) & 0xFFFF);
-    int32_t sz3 = static_cast<int32_t>(gte.ReadControl(19) & 0xFFFF);
-    int32_t sz4 = static_cast<int32_t>(gte.ReadControl(20) & 0xFFFF);
-    int64_t sz = FixMul(sz3, ir3) + sz4;
-
-    int32_t sx = 0;
-    int32_t sy = 0;
-
-    if (h != 0 && sz != 0) {
-        int64_t ofx = static_cast<int64_t>(static_cast<int32_t>(gte.ReadControl(24)));
-        int64_t ofy = static_cast<int64_t>(static_cast<int32_t>(gte.ReadControl(25)));
-        int64_t hMul = static_cast<int64_t>(h) << 16;
-
-        int64_t x = (FixMul(sz, ir1) + ofx * 0x10000) / 0x10000;
-        int64_t y = (FixMul(sz, ir2) + ofy * 0x10000) / 0x10000;
-
-        sx = static_cast<int32_t>(x);
-        sy = static_cast<int32_t>(y);
-
-        if (sx > 0x3FF) sx = 0x3FF;
-        if (sx < -0x400) sx = -0x400;
-        if (sy > 0x3FF) sy = 0x3FF;
-        if (sy < -0x400) sy = -0x400;
-
-        (void)hMul;
-    }
-
-    gte.WriteData(12 + vIndex * 2, static_cast<uint32_t>(static_cast<uint16_t>(sx)));
-    gte.WriteData(13 + vIndex * 2, static_cast<uint32_t>(static_cast<uint16_t>(sy)));
-
-    int32_t z = static_cast<int32_t>(sz);
-    if (z > 0xFFFF) z = 0xFFFF;
-    if (z < 0) z = 0;
-    gte.WriteData(16 + vIndex, static_cast<uint32_t>(z));
-
-    int32_t ir0 = gte.ReadData(8);
-    if (sz3 != 0) {
-        int64_t div = FixDiv(static_cast<int64_t>(UNR), sz);
-        ir0 = static_cast<int32_t>(div);
-    }
-    gte.WriteData(8, static_cast<uint32_t>(ir0));
+void Transform(GTE& gte, uint32_t opcode, unsigned count) {
+    uint32_t flags = 0;
+    uint32_t factor = 0;
+    for (unsigned vertex = 0; vertex < count; ++vertex)
+        factor = TransformVertex(gte, vertex, opcode, flags);
+    int64_t mac0 = static_cast<int64_t>(factor) * static_cast<int16_t>(gte.ReadControl(27)) +
+                   static_cast<int32_t>(gte.ReadControl(28));
+    if (mac0 > std::numeric_limits<int32_t>::max()) flags |= 1u << 16;
+    if (mac0 < std::numeric_limits<int32_t>::min()) flags |= 1u << 15;
+    gte.WriteData(24, static_cast<uint32_t>(mac0));
+    gte.WriteData(8, static_cast<uint32_t>(Clamp(mac0 >> 12, 0, 4096, 12, flags)));
+    if (flags & 0x7F87E000u) flags |= 0x80000000u;
+    gte.WriteControl(31, flags);
+}
 }
 
 void RTPS(GTE& gte, uint32_t opcode) {
-    TransformVertex(gte, 0);
+    Transform(gte, opcode, 1);
 }
 
 void RTPT(GTE& gte, uint32_t opcode) {
-    TransformVertex(gte, 0);
-    TransformVertex(gte, 1);
-    TransformVertex(gte, 2);
+    Transform(gte, opcode, 3);
 }
 
 }

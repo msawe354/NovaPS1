@@ -14,6 +14,8 @@ public:
 
     uint16_t ReadRegister(uint32_t address);
     void WriteRegister(uint32_t address, uint16_t value);
+    uint32_t ReadDMA();
+    void WriteDMA(uint32_t value);
 
     void PushSample(int16_t left, int16_t right);
     bool HasSamples() const { return _sampleCount > 0; }
@@ -79,6 +81,7 @@ private:
     uint16_t _statusRegister;
     uint16_t _transferAddress;
     uint16_t _transferControl;
+    uint32_t _transferCursor;
 
     std::array<int16_t, 4096> _bufferLeft;
     std::array<int16_t, 4096> _bufferRight;
