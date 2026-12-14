@@ -2,6 +2,8 @@
 
 Экспериментальный эмулятор PlayStation 1 с собственным ядром на C++ и
 лаунчером для Windows.
+<img width="1912" height="967" alt="image" src="https://github.com/user-attachments/assets/4e34c457-3ef7-43e7-b172-f95199ea03c7" />
+
 
 > **Проект находится в разработке.** Совместимость и скорость игр не
 > гарантируются; звук пока не выводится. Некоторые игры могут работать
@@ -11,11 +13,13 @@
 
 Лаунчер и библиотека. Названия игр на скриншоте — демонстрационные записи.
 
-![Библиотека лаунчера NovaPS1 с демонстрационными играми](docs/screenshots/launcher.png)
+![Библиотека лаунчера NovaPS1 с демонстрационными играми](<img width="1675" height="993" alt="image" src="https://github.com/user-attachments/assets/516a363f-bc08-4e80-99c2-eebc95b2ab92" />
+)
 
 Настройки BIOS и клавиш:
 
-![Окно настроек BIOS и управления NovaPS1](docs/screenshots/settings.png)
+![Окно настроек BIOS и управления NovaPS1](<img width="752" height="880" alt="image" src="https://github.com/user-attachments/assets/2f69d141-1544-4422-b919-a28b1cb359d4" />
+)
 
 ## Быстрый запуск на Windows
 
