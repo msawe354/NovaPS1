@@ -2,15 +2,18 @@
 #include <cstdint>
 #include <functional>
 #include <array>
+#include "../../Bus/IBusDevice.hpp"
 
 namespace nova::ps1 {
 
-class Interrupts {
+class Interrupts : public IBusDevice {
 public:
     Interrupts();
     ~Interrupts() = default;
 
     void Reset();
+    uint32_t Read(uint32_t offset, unsigned size) override;
+    void Write(uint32_t offset, uint32_t value, unsigned size) override;
 
     void Request(uint32_t line);
     void Clear(uint32_t line);

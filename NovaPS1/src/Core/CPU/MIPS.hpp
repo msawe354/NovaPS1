@@ -34,6 +34,7 @@ public:
     bool IsInDelaySlot() const { return _inDelaySlot; }
     void HandleException(uint32_t cause);
     void QueueLoadWrite(uint32_t reg, uint32_t value);
+    uint32_t ReadLoadMergeValue(uint32_t reg) const;
 
 private:
     using OpcodeHandler = void (*)(MIPS&, uint32_t);
@@ -56,10 +57,15 @@ private:
 
     uint32_t _delaySlotTarget;
     bool _inDelaySlot;
+    bool _executingDelaySlot;
+    bool _exceptionRaised;
     uint64_t _cycleCount;
     bool _loadDelayValid;
     uint32_t _loadDelayReg;
     uint32_t _loadDelayValue;
+    bool _mergeLoadValid = false;
+    uint32_t _mergeLoadReg = 0;
+    uint32_t _mergeLoadValue = 0;
 
     void InitTables();
     void Execute(uint32_t opcode);

@@ -47,8 +47,8 @@ void LWL(MIPS& cpu, uint32_t opcode) {
     uint32_t value = cpu.GetBus().Read32(aligned);
     uint32_t shift = (addr & 0x3) * 8;
     uint32_t mask = 0xFFFFFFFFu << (24 - shift);
-    uint32_t reg = regs.GetGPR(Rt(opcode));
-    regs.SetGPR(Rt(opcode), (reg & ~mask) | (value << (24 - shift)));
+    uint32_t reg = cpu.ReadLoadMergeValue(Rt(opcode));
+    cpu.QueueLoadWrite(Rt(opcode), (reg & ~mask) | (value << (24 - shift)));
 }
 
 void LWR(MIPS& cpu, uint32_t opcode) {
@@ -58,8 +58,8 @@ void LWR(MIPS& cpu, uint32_t opcode) {
     uint32_t value = cpu.GetBus().Read32(aligned);
     uint32_t shift = (addr & 0x3) * 8;
     uint32_t mask = 0xFFFFFFFFu >> shift;
-    uint32_t reg = regs.GetGPR(Rt(opcode));
-    regs.SetGPR(Rt(opcode), (reg & ~mask) | (value >> shift));
+    uint32_t reg = cpu.ReadLoadMergeValue(Rt(opcode));
+    cpu.QueueLoadWrite(Rt(opcode), (reg & ~mask) | (value >> shift));
 }
 
 void SB(MIPS& cpu, uint32_t opcode) {
@@ -86,9 +86,9 @@ void SWL(MIPS& cpu, uint32_t opcode) {
     uint32_t aligned = addr & ~0x3u;
     uint32_t value = regs.GetGPR(Rt(opcode));
     uint32_t mem = cpu.GetBus().Read32(aligned);
-    uint32_t shift = (addr & 0x3) * 8;
-    uint32_t mask = 0xFFFFFFFFu << (24 - shift);
-    cpu.GetBus().Write32(aligned, (mem & ~mask) | (value << (24 - shift)));
+    uint32_t shift = 24 - (addr & 0x3) * 8;
+    uint32_t mask = 0xFFFFFFFFu >> shift;
+    cpu.GetBus().Write32(aligned, (mem & ~mask) | (value >> shift));
 }
 
 void SWR(MIPS& cpu, uint32_t opcode) {
@@ -98,8 +98,8 @@ void SWR(MIPS& cpu, uint32_t opcode) {
     uint32_t value = regs.GetGPR(Rt(opcode));
     uint32_t mem = cpu.GetBus().Read32(aligned);
     uint32_t shift = (addr & 0x3) * 8;
-    uint32_t mask = 0xFFFFFFFFu >> shift;
-    cpu.GetBus().Write32(aligned, (mem & ~mask) | (value >> shift));
+    uint32_t mask = 0xFFFFFFFFu << shift;
+    cpu.GetBus().Write32(aligned, (mem & ~mask) | (value << shift));
 }
 
 }

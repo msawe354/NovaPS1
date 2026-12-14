@@ -4,10 +4,18 @@
 
 namespace nova::ps1 {
 
-Rasterizer::Rasterizer() : _vram(nullptr) {
+Rasterizer::Rasterizer() : _vram(nullptr), _left(0), _top(0), _right(0), _bottom(0) {
 }
 
 void Rasterizer::Reset() {
+    SetDrawingArea(0, 0, 0, 0);
+}
+
+void Rasterizer::SetDrawingArea(uint16_t left, uint16_t top, uint16_t right, uint16_t bottom) {
+    _left = left;
+    _top = top;
+    _right = right;
+    _bottom = bottom;
 }
 
 void Rasterizer::PlotPixel(int16_t x, int16_t y, uint16_t color) {
@@ -15,6 +23,7 @@ void Rasterizer::PlotPixel(int16_t x, int16_t y, uint16_t color) {
     if (x < 0 || y < 0) return;
     if (x >= static_cast<int16_t>(VRAM::WIDTH)) return;
     if (y >= static_cast<int16_t>(VRAM::HEIGHT)) return;
+    if (x < _left || x > _right || y < _top || y > _bottom) return;
     _vram->Write16(x, y, color);
 }
 
@@ -48,6 +57,9 @@ void Rasterizer::DrawFlatTriangle(int16_t x0, int16_t y0, int16_t x1, int16_t y1
     int16_t maxX = std::max({x0, x1, x2});
     int16_t minY = std::min({y0, y1, y2});
     int16_t maxY = std::max({y0, y1, y2});
+    if (maxX - minX > 1023 || maxY - minY > 511) return;
+    if (static_cast<int32_t>(x1 - x0) * (y2 - y0) ==
+        static_cast<int32_t>(x2 - x0) * (y1 - y0)) return;
 
     minX = std::max<int16_t>(minX, 0);
     minY = std::max<int16_t>(minY, 0);
@@ -80,6 +92,23 @@ void Rasterizer::DrawLine(int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint16
         int16_t e2 = static_cast<int16_t>(2 * err);
         if (e2 > -dy) { err -= dy; x0 += sx; }
         if (e2 < dx) { err += dx; y0 += sy; }
+    }
+}
+
+void Rasterizer::DrawGouraudLine(int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint32_t color0, uint32_t color1) {
+    int dx = x1 - x0, dy = y1 - y0;
+    int steps = std::max(std::abs(dx), std::abs(dy));
+    for (int i = 0; i <= steps; ++i) {
+        int x = steps ? x0 + dx * i / steps : x0;
+        int y = steps ? y0 + dy * i / steps : y0;
+        uint16_t pixel = 0;
+        for (int channel = 0; channel < 3; ++channel) {
+            int first = (color0 >> (channel * 8)) & 255;
+            int last = (color1 >> (channel * 8)) & 255;
+            int color = steps ? first + (last - first) * i / steps : first;
+            pixel |= static_cast<uint16_t>((color >> 3) << (channel * 5));
+        }
+        PlotPixel(static_cast<int16_t>(x), static_cast<int16_t>(y), pixel);
     }
 }
 

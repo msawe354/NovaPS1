@@ -29,14 +29,17 @@ bool BIOS::Load(const std::string& path) {
     std::streamsize size = file.tellg();
     file.seekg(0, std::ios::beg);
 
-    if (size > BIOS_SIZE) {
-        std::cerr << "[BIOS] File too large: " << size << " bytes" << std::endl;
+    if (size != BIOS_SIZE) {
+        std::cerr << "[BIOS] Expected a 512 KiB BIOS, got " << size << " bytes" << std::endl;
         file.close();
         return false;
     }
 
     _data.resize(BIOS_SIZE, 0);
-    file.read(reinterpret_cast<char*>(_data.data()), size);
+    if (!file.read(reinterpret_cast<char*>(_data.data()), size)) {
+        std::cerr << "[BIOS] Failed to read BIOS: " << path << std::endl;
+        return false;
+    }
     file.close();
 
     _loaded = true;

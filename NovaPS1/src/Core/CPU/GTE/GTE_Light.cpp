@@ -181,9 +181,9 @@ void NCDS(GTE& gte, uint32_t opcode) {
     int16_t vy = static_cast<int16_t>((vxy >> 16) & 0xFFFF);
     int16_t vz = static_cast<int16_t>(gte.ReadData(6 + 0) & 0xFFFF);
 
-    int64_t mac1 = FixMul(vx, gte.ReadIR(1));
-    int64_t mac2 = FixMul(vy, gte.ReadIR(2));
-    int64_t mac3 = FixMul(vz, gte.ReadIR(3));
+    int64_t mac1 = FixMul(vx, static_cast<int16_t>(gte.ReadData(9)));
+    int64_t mac2 = FixMul(vy, static_cast<int16_t>(gte.ReadData(10)));
+    int64_t mac3 = FixMul(vz, static_cast<int16_t>(gte.ReadData(11)));
 
     int32_t ir0 = static_cast<int32_t>(mac1 >> 12);
     if (ir0 > 0x1000) ir0 = 0x1000;

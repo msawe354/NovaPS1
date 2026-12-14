@@ -1,5 +1,6 @@
 #include "GTE_Depth.hpp"
 #include "GTE.hpp"
+#include <limits>
 
 namespace nova::ps1::gte {
 
@@ -42,22 +43,28 @@ void DPST(GTE& gte, uint32_t opcode) {
     }
 }
 
+static void SetAverageDepth(GTE& gte, int64_t mac0) {
+    uint32_t flags = 0;
+    if (mac0 > std::numeric_limits<int32_t>::max()) flags |= 1u << 16;
+    if (mac0 < std::numeric_limits<int32_t>::min()) flags |= 1u << 15;
+    int64_t otz = mac0 >> 12;
+    if (otz > 0xFFFF) { otz = 0xFFFF; flags |= 1u << 18; }
+    if (otz < 0) { otz = 0; flags |= 1u << 18; }
+    if (flags) flags |= 1u << 31;
+    gte.WriteData(24, static_cast<uint32_t>(mac0));
+    gte.WriteData(7, static_cast<uint32_t>(otz));
+    gte.WriteControl(31, flags);
+}
+
 void AVSZ3(GTE& gte, uint32_t opcode) {
     uint32_t z1 = gte.ReadData(17) & 0xFFFF;
     uint32_t z2 = gte.ReadData(18) & 0xFFFF;
     uint32_t z3 = gte.ReadData(19) & 0xFFFF;
 
-    int32_t sz3 = static_cast<int32_t>(gte.ReadControl(29) & 0xFFFF);
+    int32_t sz3 = static_cast<int16_t>(gte.ReadControl(29));
 
     int64_t sum = static_cast<int64_t>(z1) + z2 + z3;
-    int64_t mac0 = sum * sz3;
-
-    gte.WriteData(24, static_cast<uint32_t>(static_cast<int32_t>(mac0)));
-
-    int32_t otz = static_cast<int32_t>(mac0 >> 12);
-    if (otz > 0xFFFF) otz = 0xFFFF;
-    if (otz < 0) otz = 0;
-    gte.WriteData(7, static_cast<uint32_t>(otz));
+    SetAverageDepth(gte, sum * sz3);
 }
 
 void AVSZ4(GTE& gte, uint32_t opcode) {
@@ -66,17 +73,10 @@ void AVSZ4(GTE& gte, uint32_t opcode) {
     uint32_t z2 = gte.ReadData(18) & 0xFFFF;
     uint32_t z3 = gte.ReadData(19) & 0xFFFF;
 
-    int32_t sz4 = static_cast<int32_t>(gte.ReadControl(30) & 0xFFFF);
+    int32_t sz4 = static_cast<int16_t>(gte.ReadControl(30));
 
     int64_t sum = static_cast<int64_t>(z0) + z1 + z2 + z3;
-    int64_t mac0 = sum * sz4;
-
-    gte.WriteData(24, static_cast<uint32_t>(static_cast<int32_t>(mac0)));
-
-    int32_t otz = static_cast<int32_t>(mac0 >> 12);
-    if (otz > 0xFFFF) otz = 0xFFFF;
-    if (otz < 0) otz = 0;
-    gte.WriteData(7, static_cast<uint32_t>(otz));
+    SetAverageDepth(gte, sum * sz4);
 }
 
 }

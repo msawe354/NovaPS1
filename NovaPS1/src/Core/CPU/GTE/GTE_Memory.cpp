@@ -2,7 +2,7 @@
 #include "GTE.hpp"
 #include "../MIPS.hpp"
 #include "../Registers.hpp"
-#include "../../Memory/Bus.hpp"
+#include "../../Bus/Bus.hpp"
 
 namespace nova::ps1::gte {
 

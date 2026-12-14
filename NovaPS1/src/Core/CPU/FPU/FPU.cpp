@@ -1,7 +1,7 @@
 #include "FPU.hpp"
 #include "../MIPS.hpp"
 #include "../Registers.hpp"
-#include "../../Memory/Bus.hpp"
+#include "../../Bus/Bus.hpp"
 #include <cmath>
 #include <cstring>
 

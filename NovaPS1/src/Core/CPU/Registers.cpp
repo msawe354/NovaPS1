@@ -9,7 +9,9 @@ Registers::Registers()
 
 void Registers::Reset() {
     _gpr.fill(0);
+    _writtenGPRs = 0;
     _cop0.fill(0);
+    _cop0[12] = 0x00400000;
     _cop1.fill(0);
     _cop2.fill(0);
     _cop2Control.fill(0);
@@ -29,6 +31,7 @@ uint32_t Registers::GetGPR(uint32_t index) const {
 void Registers::SetGPR(uint32_t index, uint32_t value) {
     if (index == 0) return;
     _gpr[index & 0x1F] = value;
+    _writtenGPRs |= 1u << (index & 0x1F);
 }
 
 uint32_t Registers::GetCOP0(uint32_t index) const {

@@ -1,5 +1,76 @@
 Nova-PS1
 
+> **Development status:** This is an incomplete experimental emulator, not a
+> finished PS1 emulator. Audio output and many GPU drawing commands are not
+> implemented. The Windows video window and game support are experimental.
+> The feature list below describes intended or partial implementations, not
+> confirmed working features.
+
+### Windows launcher
+
+Run `NovaLauncher.exe` from the project root. You can add existing game files,
+search the library, mark favorites, assign local cover images, and select a
+local BIOS file in settings. A BIOS placed at `NovaPS1/Launcher/bios/SCPH1001.BIN`
+is selected by default; a manually selected BIOS takes precedence. The local
+BIOS is excluded from version control and should not be redistributed without
+the necessary rights. Library entries and settings are stored in
+`%LOCALAPPDATA%/NovaPS1/library.json`; game and image files are not copied.
+Removing a library entry does not delete the game.
+
+Use **RU / EN** to switch languages. **Import folder** manually scans the
+selected folder and its subfolders for CUE, standalone BIN, and PS-X EXE
+files; BIN files referenced by a CUE are not added separately. Existing
+entries are not duplicated. ISO and multi-file CUE playback remain unsupported.
+In **BIOS & settings**, click a controller button, press a key, then select
+**Save keys**; bindings apply when the next game starts. **Reset** restores the
+default keyboard layout in the editor (save it to keep it). Escape and F8
+remain reserved for closing the window and toggling mouse steering. Mouse
+buttons and steering remain available independently of keyboard bindings.
+
+Select a game and click **ЗАПУСТИТЬ (ТЕСТ)** for experimental playback.
+Keep `NovaPS1/build/bin/nova-ps1.exe` in place alongside the launcher project.
+In an automated A2 Racer III test, the race scene displayed the road, car and
+buildings, and the speedometer changed while Cross was held. This does not
+establish full game compatibility or performance; audio output is not
+implemented, and games can still hang or display incorrectly.
+
+To rebuild the launcher with the Windows .NET Framework compiler, run
+`NovaPS1\Launcher\build.cmd -test`. The tests use temporary library data.
+
+The CMake project is in `NovaPS1/`. For a local build and its basic core test:
+
+```text
+cmake -S NovaPS1 -B NovaPS1/build
+cmake --build NovaPS1/build --config Release
+ctest --test-dir NovaPS1/build -C Release --output-on-failure
+```
+
+The command-line executable can load a 512 KiB BIOS and raw 2352-byte BIN
+images or single-file CUE images with a MODE2/2352 first track for experimental
+testing. ISO and multi-file CUE images are not supported by this core. It
+provides an experimental Windows video window via
+`nova-ps1 --video <bios.bin> [game.cue]`. Close the window or press Escape to
+stop it. This is diagnostic output, not proof that a game works. Without
+`--video`, stop it with Ctrl+C. Supply a legally obtained PS1 BIOS and game
+image locally.
+
+Standalone PS-X EXE files can also be loaded for experimental testing. Loading
+one starts its code directly without running BIOS initialization first, so
+normal game executables may not work.
+
+The core has partial digital-controller serial communication, MDEC video
+decoding and DMA interrupts. Disc identification (GetID), GPU commands, timing,
+audio and game support remain incomplete. CD-ROM command response timing is approximate.
+SPU manual writes and DMA transfers use an approximate immediate RAM transfer;
+SPU DMA request timing and audio output are not implemented.
+CD audio playback and reads past an artificial CUE pregap are not supported.
+The experimental software renderer and interpreter may run games slowly.
+Timer blanking and dot-clock timing are approximate, not cycle accurate.
+The experimental video output uses the configured vertical display range,
+including 256-line PAL frames; display timing and interlacing are approximate.
+GTE matrix/vector operations and register behavior have basic regression
+coverage, but game geometry remains incomplete.
+
 Nova-PS1 is a Sony PlayStation 1 emulator written from scratch in C++20. The project focuses on low-level emulation: MIPS R3000A, GTE, GPU, SPU, DMA, Timers, CD-ROM, BIOS HLE, and Pad.
 
 Table of Contents
@@ -284,31 +355,36 @@ cmake --build build --config Release
 Usage
 bash
 
-nova-ps1 <bios.bin> [game.exe|game.iso|game.bin|game.cue]
+nova-ps1 [--video] <bios.bin> [game.exe|game.bin|game.cue]
 
 Examples
 bash
 
 nova-ps1 scph1001.bin
 nova-ps1 scph1001.bin crash.exe
-nova-ps1 scph1001.bin tekken.iso
+nova-ps1 --video scph1001.bin game.cue
 
 Controls
 Keyboard	PS1 Button
 Arrow Keys	D-Pad
 X	Cross
 C	Circle
-S	Square
-D	Triangle
+V	Square
+T	Triangle
 Q	L1
-E	R1
+W	R1
 A	L2
-R	R2
+S	R2
 Enter	Start
 Shift	Select
-Z	L3
-V	R3
+L	L3
+N	R3
 ESC	Exit
+
+F8 toggles mouse steering in the game window. Move the mouse horizontally to
+steer; the left and right mouse buttons map to Cross and Circle. Press F8 or
+Escape to release the mouse. These are digital controller inputs, not an
+emulated PlayStation mouse; their in-game effect depends on the game.
 Save States
 
     10 slots

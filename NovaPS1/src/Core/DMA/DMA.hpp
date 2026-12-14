@@ -5,6 +5,9 @@
 namespace nova::ps1 {
 
 class Bus;
+class Interrupts;
+class MDEC;
+class SPU;
 
 class DMA {
 public:
@@ -13,9 +16,12 @@ public:
 
     void Reset();
     void SetBus(Bus* bus) { _bus = bus; }
+    void SetInterrupts(Interrupts* interrupts) { _interrupts = interrupts; }
+    void SetMDEC(MDEC* mdec) { _mdec = mdec; }
+    void SetSPU(class SPU* spu) { _spu = spu; }
 
-    uint32_t ReadRegister(uint32_t address);
-    void WriteRegister(uint32_t address, uint32_t value);
+    uint32_t ReadRegister(uint32_t address, unsigned size = 4);
+    void WriteRegister(uint32_t address, uint32_t value, unsigned size = 4);
 
     void Step();
 
@@ -37,13 +43,12 @@ private:
         uint32_t blockControl;
         uint32_t channelControl;
         bool enabled;
-        bool triggered;
         uint32_t remainingWords;
         uint32_t currentAddress;
 
         ChannelState()
             : baseAddress(0), blockControl(0), channelControl(0),
-              enabled(false), triggered(false),
+              enabled(false),
               remainingWords(0), currentAddress(0) {}
 
         void Reset() {
@@ -51,15 +56,18 @@ private:
             blockControl = 0;
             channelControl = 0;
             enabled = false;
-            triggered = false;
             remainingWords = 0;
             currentAddress = 0;
         }
     };
 
     std::array<ChannelState, CHANNEL_COUNT> _channels;
+    uint32_t _triggeredMask = 0;
 
     Bus* _bus;
+    Interrupts* _interrupts = nullptr;
+    MDEC* _mdec = nullptr;
+    class SPU* _spu = nullptr;
 
     uint32_t _controlRegister;
     uint32_t _interruptRegister;
@@ -69,7 +77,7 @@ private:
 
     void TransferChannel(uint32_t channel);
     void TransferBlock(uint32_t channel);
-    void TransferLinkedList(uint32_t channel);
+    bool TransferLinkedList(uint32_t channel);
     void UpdateInterrupt();
 
     uint32_t GetBlockSize() const { return _blockSize; }

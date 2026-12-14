@@ -13,6 +13,8 @@ void Bus::Reset() {
     _bios.fill(0);
     _biosLoaded = false;
     _isolateCache = false;
+    _fastRam = true;
+    _fastBios = true;
     _devices.clear();
 }
 
@@ -72,6 +74,14 @@ uint8_t Bus::Read8(uint32_t address) {
 
 uint16_t Bus::Read16(uint32_t address) {
     uint32_t phys = ResolveAddress(address);
+    if (_fastRam && phys < 0x00800000 && (phys & 0x1FFFFF) <= 0x1FFFFE) {
+        uint32_t offset = phys & 0x1FFFFF;
+        return static_cast<uint16_t>(_ram[offset] | (_ram[offset + 1] << 8));
+    }
+    if (_fastBios && phys >= 0x1FC00000 && phys <= 0x1FC7FFFE) {
+        uint32_t offset = phys - 0x1FC00000;
+        return static_cast<uint16_t>(_bios[offset] | (_bios[offset + 1] << 8));
+    }
 
     uint32_t offset = 0;
     IBusDevice* dev = FindDevice(phys, offset);
@@ -86,6 +96,14 @@ uint16_t Bus::Read16(uint32_t address) {
 
 uint32_t Bus::Read32(uint32_t address) {
     uint32_t phys = ResolveAddress(address);
+    const uint8_t* data = nullptr;
+    if (_fastRam && phys < 0x00800000 && (phys & 0x1FFFFF) <= 0x1FFFFC)
+        data = _ram.data() + (phys & 0x1FFFFF);
+    else if (_fastBios && phys >= 0x1FC00000 && phys <= 0x1FC7FFFC)
+        data = _bios.data() + (phys - 0x1FC00000);
+    if (data)
+        return static_cast<uint32_t>(data[0]) | (static_cast<uint32_t>(data[1]) << 8) |
+            (static_cast<uint32_t>(data[2]) << 16) | (static_cast<uint32_t>(data[3]) << 24);
 
     uint32_t offset = 0;
     IBusDevice* dev = FindDevice(phys, offset);
@@ -125,6 +143,14 @@ void Bus::Write8(uint32_t address, uint8_t value) {
 
 void Bus::Write16(uint32_t address, uint16_t value) {
     uint32_t phys = ResolveAddress(address);
+    if (_fastRam && phys < 0x00800000 && (phys & 0x1FFFFF) <= 0x1FFFFE) {
+        if (!_isolateCache) {
+            uint32_t offset = phys & 0x1FFFFF;
+            _ram[offset] = static_cast<uint8_t>(value);
+            _ram[offset + 1] = static_cast<uint8_t>(value >> 8);
+        }
+        return;
+    }
 
     uint32_t offset = 0;
     IBusDevice* dev = FindDevice(phys, offset);
@@ -143,6 +169,14 @@ void Bus::Write16(uint32_t address, uint16_t value) {
 
 void Bus::Write32(uint32_t address, uint32_t value) {
     uint32_t phys = ResolveAddress(address);
+    if (_fastRam && phys < 0x00800000 && (phys & 0x1FFFFF) <= 0x1FFFFC) {
+        if (!_isolateCache) {
+            uint32_t offset = phys & 0x1FFFFF;
+            for (unsigned i = 0; i < 4; ++i)
+                _ram[offset + i] = static_cast<uint8_t>(value >> (i * 8));
+        }
+        return;
+    }
 
     uint32_t offset = 0;
     IBusDevice* dev = FindDevice(phys, offset);
@@ -168,11 +202,18 @@ void Bus::LoadBios(const std::vector<uint8_t>& data) {
 }
 
 void Bus::AttachDevice(uint32_t base, uint32_t size, IBusDevice* device) {
-    _devices.push_back({ base, size, device, false });
+    RegisterDevice(base, size, device, false);
 }
 
 void Bus::AttachMMIO(uint32_t base, uint32_t size, IBusDevice* device) {
-    _devices.push_back({ base, size, device, true });
+    RegisterDevice(base, size, device, true);
+}
+
+void Bus::RegisterDevice(uint32_t base, uint32_t size, IBusDevice* device, bool isMmio) {
+    uint64_t end = static_cast<uint64_t>(base) + size;
+    if (base < 0x00800000 && end > 0) _fastRam = false;
+    if (base < 0x1FC80000 && end > 0x1FC00000) _fastBios = false;
+    _devices.push_back({ base, size, device, isMmio });
 }
 
 }

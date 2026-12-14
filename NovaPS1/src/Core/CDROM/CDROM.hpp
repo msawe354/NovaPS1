@@ -1,4 +1,5 @@
 #pragma once
+#include "CDROMLoader.hpp"
 #include <cstdint>
 #include <array>
 #include <vector>
@@ -31,11 +32,18 @@ public:
     uint32_t GetDiskSize() const { return static_cast<uint32_t>(_diskData.size()); }
 
 private:
+    Interrupts* _interrupts = nullptr;
     std::vector<uint8_t> _diskData;
     std::vector<uint8_t> _biosData;
+    std::vector<CDROMLoader::Track> _tracks;
+    uint32_t _leadOut = 0;
 
     bool _hasDisk;
     bool _hasBios;
+    bool _shellOpened;
+    char _discRegion = 0;
+    uint8_t _mode = 0;
+    bool _muted = false;
 
     uint8_t _status;
     uint8_t _index;
@@ -54,18 +62,29 @@ private:
     uint8_t _parameterFifo[16];
     uint8_t _parameterCount;
     uint8_t _parameterReadPos;
+    std::array<uint8_t, 16> _commandParameters{};
+    uint8_t _commandParameterCount = 0;
+    bool _commandPending = false;
+    uint32_t _commandCycles = 0;
 
     uint8_t _responseFifo[16];
     uint8_t _responseCount;
     uint8_t _responseReadPos;
 
-    uint8_t _dataBuffer[USER_SECTOR_SIZE];
+    uint8_t _dataBuffer[2340];
     uint32_t _dataBufferSize;
     uint32_t _dataBufferPos;
+    std::array<uint8_t, 2340> _sectorBuffer{};
+    uint32_t _sectorBufferSize = 0;
+    bool _sectorReady = false;
+    bool _dataFifoLoaded = false;
+    bool _sectorOverrunReported = false;
 
     uint32_t _cycleCounter;
     uint32_t _pendingCycles;
 
+    enum class PendingResponse { None, Complete, Identify };
+    PendingResponse _pendingResponse;
     enum class State {
         Idle,
         Seeking,
@@ -85,9 +104,15 @@ private:
     void ClearParameters();
     void TriggerIRQ(uint8_t flag);
     void UpdateStatus();
+    void ScheduleCompletion();
+    void StepDrive(uint32_t cycles);
 
     void CommandGetStat();
     void CommandGetID();
+    void CommandReadTOC();
+    void CommandGetTN();
+    void CommandGetTD();
+    void CommandMute(bool mute);
     void CommandSetLoc();
     void CommandSeek();
     void CommandReadN();
@@ -103,7 +128,7 @@ private:
     void CommandSetSession();
     void CommandTest();
 
-    void ReadSector(uint32_t sector);
+    bool ReadSector(uint32_t sector);
     uint32_t GetSectorOffset(uint32_t sector) const;
 };
 

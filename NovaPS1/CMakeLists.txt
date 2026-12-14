@@ -11,23 +11,30 @@ file(GLOB_RECURSE NOVA_SOURCES
     ${CMAKE_SOURCE_DIR}/src/Core/*.cpp
 )
 
-add_executable(nova-ps1
-    ${NOVA_SOURCES}
-    ${CMAKE_SOURCE_DIR}/src/main.cpp
-)
+add_library(nova-core STATIC ${NOVA_SOURCES})
+add_executable(nova-ps1 ${CMAKE_SOURCE_DIR}/src/main.cpp)
+target_link_libraries(nova-ps1 PRIVATE nova-core)
+if(MINGW)
+    target_link_options(nova-ps1 PRIVATE -static)
+endif()
+if(WIN32)
+    target_sources(nova-ps1 PRIVATE ${CMAKE_SOURCE_DIR}/src/VideoWindow.cpp)
+    target_link_libraries(nova-ps1 PRIVATE user32 gdi32)
+endif()
 
-target_include_directories(nova-ps1 PRIVATE
+target_include_directories(nova-core PUBLIC
     ${CMAKE_SOURCE_DIR}/src
 )
 
 if(MSVC)
-    target_compile_options(nova-ps1 PRIVATE /W4 /WX-)
+    target_compile_options(nova-core PRIVATE /W4 /WX-)
 else()
-    target_compile_options(nova-ps1 PRIVATE -Wall -Wextra -Wno-unused-parameter)
+    target_compile_options(nova-core PRIVATE -Wall -Wextra -Wno-unused-parameter)
 endif()
 
-if(CMAKE_BUILD_TYPE STREQUAL "Release")
-    target_compile_options(nova-ps1 PRIVATE -O2)
-else()
-    target_compile_options(nova-ps1 PRIVATE -g -O0)
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(nova-core-test tests/CoreTest.cpp)
+    target_link_libraries(nova-core-test PRIVATE nova-core)
+    add_test(NAME nova-core-test COMMAND nova-core-test)
 endif()
