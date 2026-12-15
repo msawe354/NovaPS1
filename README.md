@@ -1,72 +1,62 @@
 # NovaPS1
 
-Экспериментальный эмулятор PlayStation 1 с собственным ядром на C++ и
-лаунчером для Windows.
+An experimental PlayStation 1 emulator with a custom C++ core and a Windows launcher.
 <img width="1912" height="967" alt="image" src="https://github.com/user-attachments/assets/4e34c457-3ef7-43e7-b172-f95199ea03c7" />
 
+> **This project is under development.** Game compatibility and performance are not guaranteed; audio output is not available yet. Some games may behave incorrectly or fail to start.
 
-> **Проект находится в разработке.** Совместимость и скорость игр не
-> гарантируются; звук пока не выводится. Некоторые игры могут работать
-> неправильно или не запускаться.
+## Screenshots
 
-## Скриншоты
+The launcher and library. The game titles shown in the screenshot are demo entries.
 
-Лаунчер и библиотека. Названия игр на скриншоте — демонстрационные записи.
-
-![Библиотека лаунчера NovaPS1 с демонстрационными играми](<img width="1675" height="993" alt="image" src="https://github.com/user-attachments/assets/516a363f-bc08-4e80-99c2-eebc95b2ab92" />
+![NovaPS1 launcher library with demo games](<img width="1675" height="993" alt="image" src="https://github.com/user-attachments/assets/516a363f-bc08-4e80-99c2-eebc95b2ab92" />
 )
 
-Настройки BIOS и клавиш:
+BIOS and key settings:
 
-![Окно настроек BIOS и управления NovaPS1](<img width="752" height="880" alt="image" src="https://github.com/user-attachments/assets/2f69d141-1544-4422-b919-a28b1cb359d4" />
+![NovaPS1 BIOS and controls settings window](<img width="752" height="880" alt="image" src="https://github.com/user-attachments/assets/2f69d141-1544-4422-b919-a28b1cb359d4" />
 )
 
-## Быстрый запуск на Windows
+## Quick Start on Windows
 
-1. Запустите `NovaLauncher.exe` из корня проекта.
-2. Откройте **BIOS и настройки** и выберите свой BIOS размером 512 КБ.
-   Если локальный файл `NovaPS1\Launcher\bios\SCPH1001.BIN` существует,
-   он используется по умолчанию.
-3. Нажмите **Добавить игру** или **Импорт папки**, выберите образ и запустите
-   игру кнопкой **Запустить (тест)**.
+1. Run `NovaLauncher.exe` from the project root.
+2. Open **BIOS and Settings** and select your 512 KiB BIOS.
+   If the local file `NovaPS1\Launcher\bios\SCPH1001.BIN` exists, it is used by default.
+3. Click **Add Game** or **Import Folder**, select an image, and start the game with the **Launch (Test)** button.
 
-Используйте только законно полученные BIOS и игры. BIOS и образы игр не
-должны публиковаться вместе с проектом.
+Use only legally obtained BIOS files and games. BIOS files and game images must not be published together with the project.
 
-Лаунчер запускает собственное ядро
-`NovaPS1\build\bin\nova-ps1.exe`; этот файл должен находиться на своём месте.
-Кнопка **RU / EN** переключает язык интерфейса. Библиотека, язык, путь к BIOS
-и назначения клавиш сохраняются в `%LOCALAPPDATA%\NovaPS1\library.json`.
-Сами файлы игр и обложек не копируются и не удаляются при удалении из библиотеки.
+The launcher starts the custom core at
+`NovaPS1\build\bin\nova-ps1.exe`; this file must remain in its expected location.
+The **RU / EN** button switches the interface language. The library, language, BIOS path,
+and key bindings are saved in `%LOCALAPPDATA%\NovaPS1\library.json`.
+Game and cover files themselves are not copied or deleted when they are removed from the library.
 
-Импорт папки вручную просматривает также подпапки и добавляет CUE, отдельные
-BIN и PS-X EXE. BIN, упомянутый в CUE, отдельно не добавляется. Ядро
-экспериментально поддерживает raw BIN с секторами 2352 байта и CUE с одним
-файлом и первой дорожкой MODE2/2352. ISO и многосоставные CUE не поддерживаются.
-Обычные Windows EXE не являются играми PS-X EXE.
+Folder import also scans subfolders and adds CUE files, standalone BIN files, and PS-X EXE files.
+A BIN referenced by a CUE file is not added separately. The core experimentally supports raw BIN files
+with 2352-byte sectors and CUE files with one file and a first MODE2/2352 track.
+ISO files and multi-file CUE sheets are not supported. Regular Windows EXE files are not PS-X EXE games.
 
-## Управление
+## Controls
 
-В **BIOS и настройки** нажмите кнопку напротив нужного действия, затем клавишу
-и **Сохранить клавиши**. Изменения применятся при следующем запуске игры.
-Кнопка **Сбросить** возвращает стандартную раскладку в редакторе; для её
-сохранения также нажмите **Сохранить клавиши**.
+In **BIOS and Settings**, click the button next to the desired action, press a key,
+and click **Save Keys**. Changes take effect the next time a game is launched.
+The **Reset** button restores the default layout in the editor; click **Save Keys** to save it.
 
-| Клавиши по умолчанию | Кнопки PS1 |
+| Default keys | PS1 buttons |
 |---|---|
-| Стрелки | D-pad |
+| Arrow keys | D-pad |
 | X / C / V / T | Cross / Circle / Square / Triangle |
 | Q / W / A / S | L1 / R1 / L2 / R2 |
 | Enter / Shift | Start / Select |
 | L / N | L3 / R3 |
 
-F8 включает и выключает цифровое руление мышью; левая и правая кнопки мыши
-соответствуют Cross и Circle. Escape освобождает мышь или закрывает окно игры.
-Это цифровой контроллер, а не эмуляция мыши PlayStation.
+F8 enables or disables digital mouse steering; the left and right mouse buttons correspond to Cross and Circle.
+Escape releases the mouse or closes the game window. This is a digital controller, not an emulation of the PlayStation mouse.
 
-## Сборка и тесты
+## Building and Testing
 
-Для ядра нужны CMake 3.20+ и компилятор с поддержкой C++20:
+The core requires CMake 3.20+ and a compiler with C++20 support:
 
 ```powershell
 cmake -S NovaPS1 -B NovaPS1/build -DCMAKE_BUILD_TYPE=Release
@@ -74,27 +64,17 @@ cmake --build NovaPS1/build --config Release
 ctest --test-dir NovaPS1/build -C Release --output-on-failure
 ```
 
-Для сборки и тестирования Windows-лаунчера нужен компилятор .NET Framework:
+Building and testing the Windows launcher requires a .NET Framework compiler:
 
 ```powershell
 .\NovaPS1\Launcher\build.cmd -test
 ```
 
-Результат сборки лаунчера — `NovaLauncher.exe` в корне проекта.
+The launcher build output is `NovaLauncher.exe` in the project root.
 
-## Текущее состояние
+## Current Status
 
-Ядро содержит интерпретатор MIPS, GTE, программный GPU, CD-ROM, DMA, таймеры,
-SPU и цифровой контроллер. Реализация подсистем и таймингов неполная; окно
-видео и запуск игр экспериментальны. В одном автоматическом тесте A2 Racer III
-были видны трасса и автомобиль, но это не подтверждает полную совместимость
-или играбельную частоту кадров.
-
-## English
-
-NovaPS1 is an experimental PS1 emulator with a C++ core and a Windows launcher.
-Use **RU / EN** to switch languages, supply your own legally obtained 512 KiB
-BIOS and game images, then add a game or import a folder. Audio output and full
-game compatibility are not implemented. See the build and controls sections
-above; the screenshots use fictional library entries.
-
+The core contains a MIPS interpreter, GTE, software GPU, CD-ROM, DMA, timers,
+SPU, and a digital controller. Subsystem implementations and timing are incomplete;
+video output and game launching are experimental. In one automated A2 Racer III test,
+a track and car were visible, but this does not confirm full compatibility or playable frame rates.
