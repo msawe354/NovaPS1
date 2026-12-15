@@ -7,15 +7,17 @@ An experimental PlayStation 1 emulator with a custom C++ core and a Windows laun
 
 ## Screenshots
 
+### Launcher and game library
+
 The launcher and library. The game titles shown in the screenshot are demo entries.
 
-![NovaPS1 launcher library with demo games](<img width="1675" height="993" alt="image" src="https://github.com/user-attachments/assets/516a363f-bc08-4e80-99c2-eebc95b2ab92" />
-)
+![NovaPS1 launcher and game library](https://github.com/user-attachments/assets/c2a39246-aa0b-427f-bc39-e657682f49bd)
 
-BIOS and key settings:
+### BIOS and key settings
 
-![NovaPS1 BIOS and controls settings window](<img width="752" height="880" alt="image" src="https://github.com/user-attachments/assets/2f69d141-1544-4422-b919-a28b1cb359d4" />
-)
+The BIOS selection and keyboard controls menu.
+
+![NovaPS1 BIOS and keyboard settings](https://github.com/user-attachments/assets/98c48630-fee6-4cb5-894a-7fa2bf6e168a)
 
 ## Quick Start on Windows
 
@@ -71,6 +73,12 @@ Building and testing the Windows launcher requires a .NET Framework compiler:
 ```
 
 The launcher build output is `NovaLauncher.exe` in the project root.
+
+## Test Video
+
+A video demonstration of launching and testing A2 Racer III in NovaPS1:
+
+https://youtu.be/vHLIG7bK75U
 
 ## Current Status
 
